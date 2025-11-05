@@ -1,13 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 export default function App() {
   const mountRef = useRef(null)
+  const sceneRef = useRef(null)
+  const cameraRef = useRef(null)
+  const rendererRef = useRef(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const rotationRef = useRef({ x: 0, y: 0 })
+  const mouseRef = useRef({ x: 0, y: 0 })
 
   useEffect(() => {
     // Scene setup
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0x1a1a2e)
+    sceneRef.current = scene
 
     // Camera setup
     const camera = new THREE.PerspectiveCamera(
@@ -16,12 +23,32 @@ export default function App() {
       0.1,
       1000
     )
-    camera.position.z = 8
+    camera.position.set(0, 0, 8)
+    cameraRef.current = camera
 
     // Renderer setup
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setSize(window.innerWidth, window.innerHeight)
-    mountRef.current.appendChild(renderer.domElement)
+    rendererRef.current = renderer
+
+    // Make sure the mount is ready before appending
+    if (mountRef.current) {
+      mountRef.current.appendChild(renderer.domElement)
+    }
+
+    // Handle zoom with wheel - attach after canvas is in DOM
+    const handleWheel = (e) => {
+      e.preventDefault()
+      camera.position.z += e.deltaY * 0.01
+      camera.position.z = Math.max(3, Math.min(15, camera.position.z))
+    }
+
+    // Use setTimeout to ensure canvas is in DOM
+    setTimeout(() => {
+      if (renderer.domElement) {
+        renderer.domElement.addEventListener('wheel', handleWheel, { passive: false })
+      }
+    }, 100)
 
     // Lighting
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.5)
@@ -35,12 +62,16 @@ export default function App() {
     pointLight.position.set(-10, -10, -5)
     scene.add(pointLight)
 
+    // Create a group to hold all objects
+    const group = new THREE.Group()
+    scene.add(group)
+
     // Create orange box
     const boxGeometry = new THREE.BoxGeometry(1, 1, 1)
     const boxMaterial = new THREE.MeshStandardMaterial({ color: 0xff6600 })
     const box = new THREE.Mesh(boxGeometry, boxMaterial)
     box.position.x = -2
-    scene.add(box)
+    group.add(box)
 
     // Create wireframe sphere
     const sphereGeometry = new THREE.SphereGeometry(0.7, 32, 32)
@@ -50,56 +81,20 @@ export default function App() {
     })
     const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial)
     sphere.position.x = 2
-    scene.add(sphere)
+    group.add(sphere)
 
     // Create torus
     const torusGeometry = new THREE.TorusGeometry(0.6, 0.2, 16, 100)
     const torusMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff00 })
     const torus = new THREE.Mesh(torusGeometry, torusMaterial)
     torus.position.y = 2
-    scene.add(torus)
-
-    // Mouse interaction
-    let isDragging = false
-    let previousMousePosition = { x: 0, y: 0 }
-    let rotation = { x: 0, y: 0 }
-
-    const handleMouseDown = (e) => {
-      isDragging = true
-      previousMousePosition = { x: e.clientX, y: e.clientY }
-    }
-
-    const handleMouseMove = (e) => {
-      if (isDragging) {
-        const deltaX = e.clientX - previousMousePosition.x
-        const deltaY = e.clientY - previousMousePosition.y
-
-        rotation.y += deltaX * 0.005
-        rotation.x += deltaY * 0.005
-
-        previousMousePosition = { x: e.clientX, y: e.clientY }
-      }
-    }
-
-    const handleMouseUp = () => {
-      isDragging = false
-    }
-
-    const handleWheel = (e) => {
-      camera.position.z += e.deltaY * 0.01
-      camera.position.z = Math.max(3, Math.min(15, camera.position.z))
-    }
-
-    renderer.domElement.addEventListener('mousedown', handleMouseDown)
-    renderer.domElement.addEventListener('mousemove', handleMouseMove)
-    renderer.domElement.addEventListener('mouseup', handleMouseUp)
-    renderer.domElement.addEventListener('wheel', handleWheel)
+    group.add(torus)
 
     // Animation loop
     const animate = () => {
       requestAnimationFrame(animate)
 
-      // Rotate objects
+      // Rotate individual objects
       box.rotation.x += 0.01
       box.rotation.y += 0.01
 
@@ -108,9 +103,9 @@ export default function App() {
       torus.rotation.x += 0.02
       torus.rotation.y += 0.01
 
-      // Apply camera rotation from mouse drag
-      scene.rotation.y = rotation.y
-      scene.rotation.x = rotation.x
+      // Apply rotation to the group based on mouse drag
+      group.rotation.y = rotationRef.current.y
+      group.rotation.x = rotationRef.current.x
 
       renderer.render(scene, camera)
     }
@@ -128,18 +123,41 @@ export default function App() {
 
     // Cleanup
     return () => {
-      window.removeEventListener('resize', handleResize)
-      renderer.domElement.removeEventListener('mousedown', handleMouseDown)
-      renderer.domElement.removeEventListener('mousemove', handleMouseMove)
-      renderer.domElement.removeEventListener('mouseup', handleMouseUp)
       renderer.domElement.removeEventListener('wheel', handleWheel)
+      window.removeEventListener('resize', handleResize)
       mountRef.current?.removeChild(renderer.domElement)
       renderer.dispose()
     }
   }, [])
 
+  const handleMouseDown = (e) => {
+    setIsDragging(true)
+    mouseRef.current = { x: e.clientX, y: e.clientY }
+  }
+
+  const handleMouseMove = (e) => {
+    if (!isDragging) return
+
+    const deltaX = e.clientX - mouseRef.current.x
+    const deltaY = e.clientY - mouseRef.current.y
+
+    rotationRef.current.y += deltaX * 0.01
+    rotationRef.current.x += deltaY * 0.01
+
+    mouseRef.current = { x: e.clientX, y: e.clientY }
+  }
+
+  const handleMouseUp = () => {
+    setIsDragging(false)
+  }
+
   return (
-    <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', position: 'relative' }}>
+    <div
+      style={{ width: '100vw', height: '100vh', overflow: 'hidden', position: 'relative' }}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+    >
       <div ref={mountRef} />
 
       <div style={{
