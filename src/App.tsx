@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 export default function App() {
-  const mountRef = useRef(null)
-  const sceneRef = useRef(null)
-  const cameraRef = useRef(null)
-  const rendererRef = useRef(null)
-  const [isDragging, setIsDragging] = useState(false)
-  const rotationRef = useRef({ x: 0, y: 0 })
-  const mouseRef = useRef({ x: 0, y: 0 })
+  const mountRef = useRef<HTMLDivElement>(null)
+  const sceneRef = useRef<THREE.Scene | null>(null)
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
+  const [isDragging, setIsDragging] = useState<boolean>(false)
+  const rotationRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const mouseRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
 
   useEffect(() => {
     // Scene setup
@@ -37,7 +37,7 @@ export default function App() {
     }
 
     // Handle zoom with wheel - attach after canvas is in DOM
-    const handleWheel = (e) => {
+    const handleWheel = (e: WheelEvent) => {
       e.preventDefault()
       camera.position.z += e.deltaY * 0.01
       camera.position.z = Math.max(3, Math.min(15, camera.position.z))
@@ -125,17 +125,19 @@ export default function App() {
     return () => {
       renderer.domElement.removeEventListener('wheel', handleWheel)
       window.removeEventListener('resize', handleResize)
-      mountRef.current?.removeChild(renderer.domElement)
+      if (mountRef.current && renderer.domElement) {
+        mountRef.current.removeChild(renderer.domElement)
+      }
       renderer.dispose()
     }
   }, [])
 
-  const handleMouseDown = (e) => {
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     setIsDragging(true)
     mouseRef.current = { x: e.clientX, y: e.clientY }
   }
 
-  const handleMouseMove = (e) => {
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isDragging) return
 
     const deltaX = e.clientX - mouseRef.current.x
